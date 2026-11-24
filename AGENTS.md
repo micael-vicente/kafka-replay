@@ -69,7 +69,8 @@ routes to `"BASE_HANDLER"`.
 which reads the attribute via `JsonPath.parse(json).read(jsonPath, String.class)`.
 Implement `conditionType()` + `meetsCondition(Condition, String)`.
 
-Matchers present: `Equals`, `NotEquals`, `OneOf`, `NotOneOf`, `GTE`.
+Matchers present: `Equals`, `NotEquals`, `OneOf`, `NotOneOf`, `GTE` (ISO-8601 timestamps only).
+`getAttribute` returns `null` for a missing field; matchers must handle it rather than throw.
 Planned (not implemented): `GT, LT, LTE`.
 
 ## Mappers (`service/json/mapping/`)
@@ -106,13 +107,7 @@ Each mapper replaces the placeholder `{<tag>}` in `responseTemplate`:
 
 ## Known issues / TODOs
 
-- **`GTEMatcher` is broken**: ignores `condition.getValue()` and just checks the
-  attribute is a non-empty past timestamp. Fix to actually compare ≥ the value.
-- **`NotOneOfMatcher` looks like a bug**: it compares the attribute to a single
-  `condition.getValue()` instead of against `condition.getValues()` like
-  `OneOfMatcher` does. Verify intended semantics.
-- **`BaseEventHandler` uses constructor injection; `For EachMapper` uses `@Setter`
-  field injection** — inconsistent. Prefer constructor injection everywhere.
+- **`GTEMatcher` only compares timestamps**, not numbers.
 - **Tests are shallow**: `BaseEventHandlerTest` mocks every collaborator (asserts
   "no interactions" only). Mapper tests mostly assert non-empty output. The
   riskiest code (mapping + condition evaluation) is the least covered.

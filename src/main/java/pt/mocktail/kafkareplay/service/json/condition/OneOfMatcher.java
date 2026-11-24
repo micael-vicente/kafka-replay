@@ -15,6 +15,6 @@ public class OneOfMatcher extends JsonConditionMatcher {
     @Override
     public boolean meetsCondition(Condition condition, String json) {
         String attribute = getAttribute(condition, json);
-        return condition.getValues().contains(attribute);
+        return attribute != null && condition.getValues() != null && condition.getValues().contains(attribute);
     }
 }

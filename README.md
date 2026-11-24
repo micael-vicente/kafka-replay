@@ -97,7 +97,10 @@ Fixtures are defined as JSON files that describe how messages should be matched 
 - `NOT_EQUAL`: Don't match exactly
 - `ONE_OF`: Match any value from a set
 - `NOT_ONE_OF`: Don't match any value from a set
-- `GREATER_THAN_EQUAL_TO`: Greater than or equal to (note: currently broken)
+- `GREATER_THAN_EQUAL_TO`: The message timestamp is at or after `value` (ISO-8601 timestamps only)
+
+A field missing from the message never raises an error: `EQUAL`, `ONE_OF` and `GREATER_THAN_EQUAL_TO` don't match
+it, while `NOT_EQUAL` and `NOT_ONE_OF` do.
 
 ## 🏗️ Architecture
 
@@ -152,12 +155,7 @@ The project includes comprehensive tests covering:
 
 ## ⚠️ Known Issues / TODOs
 
-- **GTEMatcher is broken**: ignores `condition.getValue()` and just checks the attribute is a non-empty past timestamp.
-  Fix to actually compare ≥ the value.
-- **NotOneOfMatcher looks like a bug**: it compares the attribute to a single `condition.getValue()` instead of against
-  `condition.getValues()` like `OneOfMatcher` does. Verify intended semantics.
-- **Inconsistent injection**: `BaseEventHandler` uses constructor injection; `For EachMapper` uses `@Setter` field
-  injection — inconsistent. Prefer constructor injection everywhere.
+- **Timestamps only**: `GREATER_THAN_EQUAL_TO` can't compare numbers.
 - **Tests are shallow**: The riskiest code (mapping + condition evaluation) is the least covered.
 
 ## 📝 Conventions
