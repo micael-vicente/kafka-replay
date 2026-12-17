@@ -83,7 +83,9 @@ Planned (not implemented): `GT, LT, LTE`.
 Each mapper replaces the placeholder `{<tag>}` in `responseTemplate`:
 
 - `CONSTANT` → literal `replacement`
-- `JSON_PATH` → value read from `originMessage` via `replacement` as a JsonPath
+- `JSON_PATH` → value read from `originMessage` via `replacement` as a JsonPath;
+  strings are escaped according to how many JSON strings enclose the placeholder,
+  other values are written as JSON
 - `UUID` → `UUID.randomUUID()`
 - `CURR_TIMESTAMP` → `Instant.now()`
 - `FOR_EACH` → repeats an `innerBlock` once per element of an array in
@@ -107,7 +109,8 @@ Each mapper replaces the placeholder `{<tag>}` in `responseTemplate`:
 ## Known issues / TODOs
 
 - **`GTEMatcher` only compares timestamps**, not numbers.
-- **Values are not escaped**: a quote in a `JSON_PATH` value produces invalid JSON.
+- **Escaping gaps**: `CONSTANT` replacements are inserted as written, and a `FOR_EACH` block placed inside a string
+  is not escaped for that outer string.
 - **Keys and headers are dropped** on the mocked response.
 - **Tests are shallow**: `BaseEventHandlerTest` mocks every collaborator (asserts
   "no interactions" only). Mapper tests mostly assert non-empty output. The

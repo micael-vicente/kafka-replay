@@ -107,7 +107,8 @@ Fixtures are defined as JSON files that describe how messages should be matched 
 ### Mapping Types
 
 - `CONSTANT`: Replace placeholder with a literal value
-- `JSON_PATH`: Extract a value from the input message using JSONPath
+- `JSON_PATH`: Extract a value from the input message using JSONPath. Strings are escaped to fit where the placeholder
+  sits (including JSON held in a string); objects, arrays, numbers, booleans and null are written as JSON
 - `UUID`: Generate a random UUID
 - `CURR_TIMESTAMP`: Insert current timestamp
 - `FOR_EACH`: Repeat a block for each element in an array
@@ -179,7 +180,8 @@ The project includes comprehensive tests covering:
 ## ⚠️ Known Issues / TODOs
 
 - **Timestamps only**: `GREATER_THAN_EQUAL_TO` can't compare numbers.
-- **Values are not escaped**: a quote in a `JSON_PATH` value produces invalid JSON.
+- **Escaping gaps**: `CONSTANT` replacements are inserted as written, and a `FOR_EACH` block placed inside a string
+  is not escaped for that outer string.
 - **Keys and headers are dropped** on the mocked response.
 - **Tests are shallow**: The riskiest code (mapping + condition evaluation) is the least covered.
 

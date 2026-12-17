@@ -1,0 +1,19 @@
+{
+  "origin": "greeting.requests",
+  "destination": "greeting.responses",
+  "mappings": [
+    {
+      "type": "JSON_PATH",
+      "tag": "name",
+      "replacement": "$.name"
+    }
+  ],
+  "conditions": [
+    {
+      "type": "EQUAL",
+      "jsonPath": "$.request",
+      "value": "greet-by-name"
+    }
+  ],
+  "response": "{\"greeting\": \"Hello {name}\", \"entityData\": \"{\\\"name\\\":\\\"{name}\\\"}\"}"
+}
