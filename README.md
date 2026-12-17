@@ -29,19 +29,38 @@ kafka-replay is a **mocking engine** for Apache Kafka that enables you to:
 
 ## ▶️ How to Run
 
-The application supports two persistence modes:
-
-### Filesystem Persistence (Default - local profile)
+Start a local Kafka, then the mock:
 
 ```bash
-./gradlew bootRun --args=\"--spring.profiles.active=local\"
+docker compose up -d
 ```
 
-This uses the FILESYSTEM persistence mode, which reads fixture files from `src/main/resources/repo/fixtures/`.
+```bash
+./gradlew bootRun
+```
+
+Compose also starts [Kafbat UI](http://localhost:8089) on port 8089, where you can browse topics and produce messages.
+
+By default fixtures are read from `src/main/resources/repo/fixtures/`, and the mock listens on every `origin` topic
+they declare. Fixtures are loaded at startup.
+
+### Try the example fixture
+
+With the mock running, send a request:
+
+```bash
+echo '{"request":"greet"}' | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic greeting.requests
+```
+
+Then read the mocked response:
+
+```bash
+docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic greeting.responses --from-beginning --max-messages 1
+```
 
 ### In-Memory Persistence
 
-To use in-memory persistence, set the property `mock.persistence.type` to `MEMORY`:
+To use the fixture hardcoded in `NoDBFixtureRepo` instead:
 
 ```bash
 ./gradlew bootRun --args="--mock.persistence.type=MEMORY"
@@ -55,8 +74,8 @@ Fixtures are defined as JSON files that describe how messages should be matched 
 
 ```json
 {
-  "origin": "origin.topic",
-  "destination": "destination.topic",
+  "origin": "greeting.requests",
+  "destination": "greeting.responses",
   "mappings": [
     {
       "type": "CONSTANT",
@@ -79,6 +98,8 @@ Fixtures are defined as JSON files that describe how messages should be matched 
 
 - **origin**: The Kafka topic to listen on
 - **destination**: The Kafka topic to send the mock response to
+- **envelopeField** (optional): JSONPath of the field holding the actual message, for enveloped messages. Conditions
+  with `onEnvelope: true` are checked against the whole message; everything else against the inner one
 - **mappings**: How to map values from the input message to the output response
 - **conditions**: When to apply this fixture (matching rules)
 - **response**: Template for the response message with placeholders
@@ -105,15 +126,15 @@ it, while `NOT_EQUAL` and `NOT_ONE_OF` do.
 ## 🏗️ Architecture
 
 ```
-MockerKafkaConsumer (@KafkaListener on ${mock.topics}, concurrency 3)
-  └─ build Event { origin, message, envelopedMessage, fieldContainingMessage }
+MockerKafkaConsumer (@KafkaListener on the fixtures' origin topics, concurrency 3)
+  └─ build Event { origin, message }
        │
 EventRouter.route("BASE_HANDLER", event)          # hardcodes handler name
        │
 BaseEventHandler.handleEvent(event)
   1. repo.getAllByOrigin(origin)  -> Collection<Fixture>
   2. for each fixture: handleFixture()
-       a. message = unwrap envelope if enveloped (JsonPath read of fieldContainingMessage)
+       a. message = unwrap envelope if the fixture declares envelopeField
        b. envelope conditions must ALL match (Condition::isOnEnvelope) or skip
        c. inner conditions must ALL match, else skip (no response)
        d. apply mappings to response template -> producer.sendMessage(destination, response)
@@ -125,6 +146,7 @@ BaseEventHandler.handleEvent(event)
 
 - `origin`: Source topic
 - `destination`: Destination topic
+- `envelopeField`: Where the inner message is, if enveloped
 - `mappings`: How to transform the input message
 - `conditions`: Matching rules for when to use this fixture
 - `response`: Template for output message
@@ -152,10 +174,13 @@ The project includes comprehensive tests covering:
 - Base event handling
 - Mapping strategies (constant, JSON path, UUID, timestamp, foreach)
 - Condition matching (equals, not equals, one of, not one of, greater than equal)
+- An end-to-end run of the example fixture against an embedded Kafka broker (no Docker needed)
 
 ## ⚠️ Known Issues / TODOs
 
 - **Timestamps only**: `GREATER_THAN_EQUAL_TO` can't compare numbers.
+- **Values are not escaped**: a quote in a `JSON_PATH` value produces invalid JSON.
+- **Keys and headers are dropped** on the mocked response.
 - **Tests are shallow**: The riskiest code (mapping + condition evaluation) is the least covered.
 
 ## 📝 Conventions

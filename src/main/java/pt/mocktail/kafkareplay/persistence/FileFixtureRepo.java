@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 import pt.mocktail.kafkareplay.persistence.exception.FileDBInitException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -27,10 +28,11 @@ public class FileFixtureRepo implements FixtureRepository {
 
         Path current = null;
         try (Stream<Path> paths = Files.walk(Paths.get(folder))) {
-            for (Path path : paths.filter(Files::isRegularFile).toList()) {
+            for (Path path : paths.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".json")).toList()) {
                 current = path;
                 String fileContent = Files.readString(path);
                 Fixture fixture = mapper.readValue(fileContent, Fixture.class);
+                validate(fixture, path);
 
                 List<Fixture> fixtures = Optional.ofNullable(fixturesByOrigin.get(fixture.getOrigin()))
                     .orElse(new ArrayList<>());
@@ -38,7 +40,7 @@ public class FileFixtureRepo implements FixtureRepository {
                 fixtures.add(fixture);
                 fixturesByOrigin.put(fixture.getOrigin(), fixtures);
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             String message = Optional.ofNullable(current)
                 .map(path -> "Failed reading fixture. Filename: " + path.getFileName())
                 .orElse("Failed to read fixtures from filesystem");
@@ -50,6 +52,23 @@ public class FileFixtureRepo implements FixtureRepository {
 
     @Override
     public Collection<Fixture> getAllByOrigin(String origin) {
-        return fixturesByOrigin.get(origin);
+        return fixturesByOrigin.getOrDefault(origin, List.of());
+    }
+
+    @Override
+    public Set<String> getOrigins() {
+        return fixturesByOrigin.keySet();
+    }
+
+    private void validate(Fixture fixture, Path path) {
+        boolean incomplete = fixture.getOrigin() == null
+            || fixture.getDestination() == null
+            || fixture.getResponse() == null
+            || (fixture.getConditions() != null && fixture.getConditions().stream()
+                .anyMatch(c -> c.getType() == null || c.getJsonPath() == null));
+        if (incomplete) {
+            throw new FileDBInitException("Invalid fixture " + path.getFileName()
+                + ": origin, destination, response and each condition's type and jsonPath are required", null);
+        }
     }
 }

@@ -1,5 +1,14 @@
 package pt.mocktail.kafkareplay.service;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import pt.mocktail.kafkareplay.persistence.NoDBFixtureRepo;
+import pt.mocktail.kafkareplay.service.json.condition.EqualsMatcher;
+import pt.mocktail.kafkareplay.service.json.mapping.JsonPathMapper;
+import pt.mocktail.kafkareplay.service.json.mapping.UUIDMapper;
+import java.util.Set;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import org.junit.jupiter.api.Test;
 import pt.mocktail.kafkareplay.persistence.FixtureRepository;
 import pt.mocktail.kafkareplay.service.json.BaseEventHandler;
@@ -23,8 +32,6 @@ class BaseEventHandlerTest {
 
         Event event = Event.builder()
             .message("envelop")
-            .fieldContainingMessage("message")
-            .envelopedMessage(true)
             .build();
 
         handler.handleEvent(event);
@@ -40,8 +47,6 @@ class BaseEventHandlerTest {
         Event event = Event.builder()
             .origin("not_found")
             .message("envelop")
-            .fieldContainingMessage("message")
-            .envelopedMessage(true)
             .build();
 
         when(mockRepository.getAllByOrigin("not_found")).thenReturn(List.of());
@@ -50,6 +55,30 @@ class BaseEventHandlerTest {
 
         verify(mockRepository, times(1)).getAllByOrigin("not_found");
         verifyNoInteractions(mockerProducer, mockMappingStrategy);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"eventType\":\"REQUEST_UPDATE\",\"entityData\":\"{\\\"id\\\":\\\"7\\\"}\"}",
+        "{\"eventType\":\"REQUEST_UPDATE\",\"entityData\":{\"id\":\"7\"}}"
+    })
+    void testUnwrapsStringAndObjectEnvelopes(String message) {
+        BaseEventHandler handler = new BaseEventHandler(mockerProducer, new NoDBFixtureRepo(),
+            new MappingStrategy(Set.of(new JsonPathMapper(), new UUIDMapper())),
+            new MatcherStrategy(Set.of(new EqualsMatcher())));
+
+        handler.handleEvent(Event.builder().origin("topic-d").message(message).build());
+
+        verify(mockerProducer).sendMessage(eq("destination-topic-d"), contains("\\\"field1\\\":\\\"7\\\""));
+    }
+
+    @Test
+    void testSkipsFixtureWhenEnvelopeFieldIsMissing() {
+        BaseEventHandler handler = new BaseEventHandler(mockerProducer, new NoDBFixtureRepo(), mockMappingStrategy, mockConditionStrategy);
+
+        handler.handleEvent(Event.builder().origin("topic-d").message("{\"eventType\":\"REQUEST_UPDATE\"}").build());
+
+        verifyNoInteractions(mockerProducer);
     }
 
 }

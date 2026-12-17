@@ -14,6 +14,10 @@ import java.util.Collection;
 public class Fixture {
     private String origin;
     private String destination;
+    /**
+     * JsonPath of the field holding the actual message, for enveloped messages. Null when the message is not enveloped.
+     */
+    private String envelopeField;
     private Collection<FixtureMapping> mappings;
     private Collection<Condition> conditions;
     private String response;

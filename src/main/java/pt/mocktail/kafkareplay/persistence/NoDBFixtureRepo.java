@@ -7,6 +7,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Repository
@@ -26,6 +28,7 @@ public class NoDBFixtureRepo implements FixtureRepository {
         return Fixture.builder()
             .origin("topic-d")
             .destination("destination-topic-d")
+            .envelopeField("$.entityData")
             .response("""
                 {
                 "eventId": "{eventId}",
@@ -46,7 +49,7 @@ public class NoDBFixtureRepo implements FixtureRepository {
                     .build()
             ))
             .conditions(List.of(
-                Condition.builder().onEnvelope(true).jsonPath("$.eventType").value("REQUEST_UPDATE").build()
+                Condition.builder().type(ConditionType.EQUAL).onEnvelope(true).jsonPath("$.eventType").value("REQUEST_UPDATE").build()
             ))
             .build();
     }
@@ -55,5 +58,12 @@ public class NoDBFixtureRepo implements FixtureRepository {
         return REPO.stream()
             .filter(fixture -> origin.equals(fixture.getOrigin()))
             .toList();
+    }
+
+    @Override
+    public Set<String> getOrigins() {
+        return REPO.stream()
+            .map(Fixture::getOrigin)
+            .collect(Collectors.toSet());
     }
 }

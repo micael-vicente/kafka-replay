@@ -1,6 +1,7 @@
 package pt.mocktail.kafkareplay.service.json;
 
 import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.PathNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,7 +42,13 @@ public class BaseEventHandler implements EventHandler {
 
     private void handleFixture(Fixture fixture, Event event) {
 
-        String message = getMessage(event);
+        String message;
+        try {
+            message = getMessage(fixture, event);
+        } catch (PathNotFoundException e) {
+            log.info("Envelope field {} not found in message from origin: {}", fixture.getEnvelopeField(), fixture.getOrigin());
+            return;
+        }
         boolean proceed = true;
 
         if (!CollectionUtils.isEmpty(fixture.getConditions())) {
@@ -81,6 +88,9 @@ public class BaseEventHandler implements EventHandler {
 
     private String applyMappings(String originMessage, String responseTemplate, Collection<FixtureMapping> mappings) {
         AtomicReference<String> result = new AtomicReference<>(responseTemplate);
+        if (mappings == null) {
+            return responseTemplate;
+        }
         mappings.forEach(
             mapping -> result.set(applyMapping(originMessage, result.get(), mapping))
         );
@@ -92,11 +102,12 @@ public class BaseEventHandler implements EventHandler {
         return jsonMapper.applyMapping(originMessage, responseTemplate, mapping);
     }
 
-    private String getMessage(Event event) {
-        if (event.isEnvelopedMessage()) {
-            return JsonPath.parse(event.getMessage()).read(event.getFieldContainingMessage(), String.class);
-        } else {
+    private String getMessage(Fixture fixture, Event event) {
+        if (fixture.getEnvelopeField() == null) {
             return event.getMessage();
         }
+        Object inner = JsonPath.parse(event.getMessage()).read(fixture.getEnvelopeField());
+        // the inner message may be an escaped string or a nested object
+        return inner instanceof String text ? text : JsonPath.parse(inner).jsonString();
     }
 }

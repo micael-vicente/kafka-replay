@@ -14,7 +14,6 @@
 - Update `MockerKafkaConsumer` to request the correct handler based on profile/qualifier.
 
 ## 4. Documentation
-- Add a runnable example fixture to `src/main/resources/repo/fixtures/`.
 - Update README.md and AGENTS.md to reflect:
   - Gradle build/run commands.
   - Updated Spring Boot/Java versions.

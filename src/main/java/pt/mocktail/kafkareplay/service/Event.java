@@ -8,6 +8,4 @@ import lombok.Data;
 public class Event {
     private String origin;
     private String message;
-    private boolean envelopedMessage;
-    private String fieldContainingMessage;
 }

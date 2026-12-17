@@ -17,15 +17,13 @@ public class MockerKafkaConsumer {
 
     private final EventRouter eventRouter;
 
-    @KafkaListener(topics = "#{'${mock.topics}'.split(',')}", groupId = "${mock.kafka.consumer-group}", concurrency = "3")
+    @KafkaListener(topics = "#{@mockTopics}", groupId = "${mock.kafka.consumer-group}", concurrency = "3")
     public void readAny(String message, @Header(KafkaHeaders.RECEIVED_TOPIC) String topic) {
         log.info("Received message from topic: {}", topic);
 
         Event event = Event.builder()
             .origin(topic)
             .message(message)
-            .envelopedMessage(true)
-            .fieldContainingMessage("$.entityData")
             .build();
 
         try {

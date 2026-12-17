@@ -1,6 +1,6 @@
 {
-  "origin": "origin.topic",
-  "destination": "destination.topic",
+  "origin": "greeting.requests",
+  "destination": "greeting.responses",
   "mappings": [
     {
       "type": "CONSTANT",

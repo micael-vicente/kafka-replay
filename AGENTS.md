@@ -18,12 +18,12 @@ responses instead of hitting real services.
 ## Build & run
 
 ```bash
-./gradlew build
-./gradlew bootRun --args="--spring.profiles.active=local"   # uses FILESYSTEM persistence
+./gradlew build          # includes EndToEndTest, which runs on an embedded Kafka broker
+docker compose up -d     # local Kafka on localhost:9092
+./gradlew bootRun
 ```
 
-Config lives in `src/main/resources/application.yml` and
-`src/main/resources/application-local.yml` (prefix `mock.*`).
+Config lives in `src/main/resources/application.yml` (prefix `mock.*`).
 
 ### Persistence toggle (`mock.persistence.type`)
 
@@ -37,15 +37,15 @@ Exactly one of these two `@ConditionalOnProperty` beans is active:
 ## Architecture & request flow
 
 ```
-MockerKafkaConsumer (@KafkaListener on ${mock.topics}, concurrency 3)
-  └─ build Event { origin, message, envelopedMessage, fieldContainingMessage }
+MockerKafkaConsumer (@KafkaListener on the fixtures' origin topics, concurrency 3)
+  └─ build Event { origin, message }
        │
 EventRouter.route("BASE_HANDLER", event)          # hardcodes handler name
        │
 BaseEventHandler.handleEvent(event)
   1. repo.getAllByOrigin(origin)  -> Collection<Fixture>
   2. for each fixture: handleFixture()
-       a. message = unwrap envelope if enveloped (JsonPath read of fieldContainingMessage)
+       a. message = unwrap envelope if the fixture declares envelopeField
        b. envelope conditions must ALL match (Condition::isOnEnvelope) or skip
        c. inner conditions must ALL match, else skip (no response)
        d. apply mappings to response template -> producer.sendMessage(destination, response)
@@ -56,7 +56,7 @@ routes to `"BASE_HANDLER"`.
 
 ## Domain model (`persistence/`)
 
-- `Fixture` — one `origin` → `destination`, `conditions`, `mappings`, `response` template.
+- `Fixture` — one `origin` → `destination`, optional `envelopeField`, `conditions`, `mappings`, `response` template.
 - `Condition { type, jsonPath, value, values, onEnvelope }`.
 - `FixtureMapping { type, tag, replacement, innerBlock, innerMappings }`.
 - `ConditionType`: `ONE_OF, NOT_EQUAL, EQUAL, NOT_ONE_OF, GREATER_THAN_EQUAL_TO`.
@@ -94,20 +94,21 @@ Each mapper replaces the placeholder `{<tag>}` in `responseTemplate`:
 
 ```json
 {
-  "origin": "origin.topic",
-  "destination": "destination.topic",
+  "origin": "greeting.requests",
+  "destination": "greeting.responses",
   "mappings": [ { "type": "CONSTANT", "tag": "greeting", "replacement": "Hello world!" } ],
   "conditions": [ { "type": "EQUAL", "jsonPath": "$.request", "value": "greet" } ],
   "response": "{\"greeting\": \"{greeting}\"}"
 }
 ```
 
-`example-fixture.json` is a **format example only** — nothing loads it by default (`NoDBFixtureRepo` is hardcoded;
-`FileFixtureRepo` only under `FILESYSTEM`).
+`example-fixture.json` is loaded by default and is what `EndToEndTest` drives.
 
 ## Known issues / TODOs
 
 - **`GTEMatcher` only compares timestamps**, not numbers.
+- **Values are not escaped**: a quote in a `JSON_PATH` value produces invalid JSON.
+- **Keys and headers are dropped** on the mocked response.
 - **Tests are shallow**: `BaseEventHandlerTest` mocks every collaborator (asserts
   "no interactions" only). Mapper tests mostly assert non-empty output. The
   riskiest code (mapping + condition evaluation) is the least covered.
