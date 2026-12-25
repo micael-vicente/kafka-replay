@@ -1,0 +1,18 @@
+{
+  "origin": "greeting.requests",
+  "destination": "greeting.responses",
+  "conditions": [
+    {
+      "type": "EQUAL",
+      "jsonPath": "$.request",
+      "value": "greet-with-key"
+    }
+  ],
+  "key": "{{key}}",
+  "copyHeaders": ["correlationId"],
+  "headers": {
+    "in-reply-to": "{{headers.request-id}}",
+    "mocked-by": "kafka-replay"
+  },
+  "response": "{\"greeting\": \"Hello world!\"}"
+}

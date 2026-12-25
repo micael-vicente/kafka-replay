@@ -12,6 +12,14 @@ public class FixtureTemplateValidator {
     public FixtureTemplateValidator(FixtureRepository repository, ResponseRenderer renderer) {
         repository.getOrigins().stream()
             .flatMap(origin -> repository.getAllByOrigin(origin).stream())
-            .forEach(fixture -> renderer.compile(fixture.getResponse()));
+            .forEach(fixture -> {
+                renderer.compile(fixture.getResponse());
+                if (fixture.getKey() != null) {
+                    renderer.compileText(fixture.getKey());
+                }
+                if (fixture.getHeaders() != null) {
+                    fixture.getHeaders().values().forEach(renderer::compileText);
+                }
+            });
     }
 }

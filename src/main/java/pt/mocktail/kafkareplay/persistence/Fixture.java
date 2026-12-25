@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.Collection;
+import java.util.Map;
 
 @Data
 @Builder
@@ -27,4 +28,16 @@ public class Fixture {
      * File holding the response template, relative to the fixtures folder.
      */
     private String responseFile;
+    /**
+     * Template of the response key. Null, or rendering to nothing, sends no key.
+     */
+    private String key;
+    /**
+     * Response headers: name to value template.
+     */
+    private Map<String, String> headers;
+    /**
+     * Names of request headers to copy onto the response as they are.
+     */
+    private Collection<String> copyHeaders;
 }

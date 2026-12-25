@@ -21,7 +21,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Renders Handlebars response templates, escaping every value for use inside a JSON string.
+ * Renders Handlebars response templates. In bodies every value is escaped for use inside a JSON string.
  * <p>
  * Templates can read {@code message} (the message, unwrapped from its envelope) and {@code envelope} (as received).
  * Helpers: {@code json}, {@code jsonString}, {@code uuid} and {@code now}.
@@ -32,17 +32,81 @@ public class ResponseRenderer {
     private static final String IDS = "ids";
 
     private final ObjectMapper json = new ObjectMapper();
-    private final Map<String, Template> compiled = new ConcurrentHashMap<>();
-    private final Handlebars handlebars = new Handlebars()
-        .with((EscapingStrategy) value -> escape(value.toString()))
-        .with((Formatter) (value, next) -> {
-            if (value instanceof Map || value instanceof Collection) {
-                throw new IllegalArgumentException("Use {{json ...}} to write an object or an array");
-            }
-            return next.format(value);
-        });
+    private final Map<String, Template> compiledBodies = new ConcurrentHashMap<>();
+    private final Map<String, Template> compiledTexts = new ConcurrentHashMap<>();
+    /**
+     * For response bodies: values are escaped for a JSON string.
+     */
+    private final Handlebars bodies = handlebars(value -> escape(value.toString()));
+    /**
+     * For keys and header values: values are written as they are.
+     */
+    private final Handlebars texts = handlebars(EscapingStrategy.NOOP);
 
-    public ResponseRenderer() {
+    public Template compile(String template) {
+        return compile(bodies, compiledBodies, template);
+    }
+
+    public Template compileText(String template) {
+        return compile(texts, compiledTexts, template);
+    }
+
+    /**
+     * @param message  the json message, without its envelope
+     * @param envelope the json as received, the same as message when there is no envelope
+     * @param key      the request key, may be null
+     * @param headers  the request headers
+     * @return what is needed to render the parts of one response
+     */
+    public Session newSession(String message, String envelope, String key, Map<String, String> headers) {
+        Map<String, Object> model = new HashMap<>();
+        model.put("message", JsonPath.parse(message).json());
+        model.put("envelope", JsonPath.parse(envelope).json());
+        model.put("key", key);
+        model.put("headers", headers);
+
+        Context context = Context.newContext(model);
+        context.data(IDS, new HashMap<String, String>());
+        return new Session(context);
+    }
+
+    /**
+     * Renders the parts of one response, so that a named uuid is the same in all of them.
+     */
+    public class Session {
+
+        private final Context context;
+
+        private Session(Context context) {
+            this.context = context;
+        }
+
+        public String body(String template) {
+            return apply(compile(template));
+        }
+
+        public String text(String template) {
+            return apply(compileText(template));
+        }
+
+        private String apply(Template template) {
+            try {
+                return template.apply(context);
+            } catch (IOException | HandlebarsException e) {
+                throw new TemplateException("Could not render response: " + e.getMessage(), e);
+            }
+        }
+    }
+
+    private Handlebars handlebars(EscapingStrategy escaping) {
+        Handlebars handlebars = new Handlebars()
+            .with(escaping)
+            .with((Formatter) (value, next) -> {
+                if (value instanceof Map || value instanceof Collection) {
+                    throw new IllegalArgumentException("Use {{json ...}} to write an object or an array");
+                }
+                return next.format(value);
+            });
         handlebars.registerHelper("json", (Helper<Object>) (value, options) ->
             new Handlebars.SafeString(json.writeValueAsString(value)));
         handlebars.registerHelper("jsonString", (Helper<Object>) (value, options) ->
@@ -52,37 +116,17 @@ public class ResponseRenderer {
         handlebars.registerHelperMissing((Helper<Object>) (value, options) -> {
             throw new IllegalArgumentException("No value or helper called '" + options.helperName + "'");
         });
+        return handlebars;
     }
 
-    public Template compile(String template) {
-        return compiled.computeIfAbsent(template, source -> {
+    private Template compile(Handlebars handlebars, Map<String, Template> cache, String template) {
+        return cache.computeIfAbsent(template, source -> {
             try {
                 return handlebars.compileInline(source);
             } catch (IOException | HandlebarsException e) {
-                throw new TemplateException("Invalid response template: " + e.getMessage(), e);
+                throw new TemplateException("Invalid template: " + e.getMessage(), e);
             }
         });
-    }
-
-    /**
-     * @param template the response template
-     * @param message  the json message, without its envelope
-     * @param envelope the json as received, the same as message when there is no envelope
-     * @return the rendered response
-     */
-    public String render(String template, String message, String envelope) {
-        Template compiledTemplate = compile(template);
-        Map<String, Object> model = new HashMap<>();
-        model.put("message", JsonPath.parse(message).json());
-        model.put("envelope", JsonPath.parse(envelope).json());
-
-        Context context = Context.newContext(model);
-        context.data(IDS, new HashMap<String, String>());
-        try {
-            return compiledTemplate.apply(context);
-        } catch (IOException | HandlebarsException e) {
-            throw new TemplateException("Could not render response: " + e.getMessage(), e);
-        }
     }
 
     /**

@@ -3,10 +3,9 @@ package pt.mocktail.kafkareplay.service;
 public interface MockerProducer {
 
     /**
-     * Sends the mock message to given destination.
+     * Sends the mock message to its destination.
      *
-     * @param destination a topic, queue, etc
-     * @param message     the mock message
+     * @param message the mock message
      */
-    void sendMessage(String destination, String message);
+    void send(OutgoingMessage message);
 }

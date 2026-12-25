@@ -1,6 +1,8 @@
 package pt.mocktail.kafkareplay;
 
 import org.apache.kafka.clients.consumer.Consumer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,11 @@ import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.ContainerTestUtils;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.StreamSupport;
 
 /**
  * Boots the application with its default configuration against an in-process broker and drives the example fixture.
@@ -53,6 +60,21 @@ class EndToEndTest {
             Assertions.assertEquals(
                 "{\"greeting\": \"Hello Ana \\\"AJ\\\"\", \"entityData\": \"{\\\"name\\\":\\\"Ana \\\\\\\"AJ\\\\\\\"\\\"}\"}",
                 byName.value());
+
+            // the key and headers, copied from the request or built by templates
+            var request = new ProducerRecord<>("greeting.requests", "customer-7", "{\"request\": \"greet-with-key\"}");
+            request.headers()
+                .add("correlationId", "abc".getBytes(StandardCharsets.UTF_8))
+                .add("request-id", "\"42\"".getBytes(StandardCharsets.UTF_8))
+                .add("not-copied", "x".getBytes(StandardCharsets.UTF_8));
+            kafkaTemplate.send(request);
+
+            var withKey = KafkaTestUtils.getSingleRecord(consumer, "greeting.responses");
+            Assertions.assertEquals("customer-7", withKey.key());
+            Assertions.assertEquals(
+                Map.of("correlationId", "abc", "in-reply-to", "\"42\"", "mocked-by", "kafka-replay"),
+                StreamSupport.stream(withKey.headers().spliterator(), false)
+                    .collect(Collectors.toMap(Header::key, h -> new String(h.value(), StandardCharsets.UTF_8))));
         }
     }
 }

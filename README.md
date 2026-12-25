@@ -95,6 +95,7 @@ Fixtures are defined as JSON files that describe how messages should be matched 
   with `onEnvelope: true` are checked against the whole message; everything else against the inner one
 - **conditions**: When to apply this fixture (matching rules)
 - **response** or **responseFile**: Template of the response message (exactly one of the two)
+- **key**, **headers**, **copyHeaders** (optional): Key and headers of the response, see below
 
 ### Response Templates
 
@@ -121,6 +122,24 @@ own file named by `responseFile` (relative to the fixtures folder). Templates ar
 - A missing or `null` value in `{{…}}` is an error: it is logged and no response is sent. `{{json …}}` writes `null` for both.
 - Leave a space between a closing `}}` and a JSON `}`: `{"n": {{json message.n}} }`.
 
+### Keys and Headers
+
+`key` and `headers` set the key and headers of the response, and `copyHeaders` names request headers to pass through.
+Nothing is copied unless the fixture asks for it.
+
+```json
+{
+  "key": "{{key}}",
+  "copyHeaders": ["correlationId"],
+  "headers": { "in-reply-to": "{{headers.request-id}}", "mocked-by": "kafka-replay" }
+}
+```
+
+- `key` and header values are templates too, but are not JSON-escaped. `{{uuid "name"}}` matches the one in the body.
+- A missing `{{key}}` or header is an error, like any missing value. `{{#if key}}{{key}}{{/if}}` makes it optional.
+- A key that renders to nothing sends no key. A missing `copyHeaders` header is skipped.
+- A header set in `headers` replaces a copied one of the same name.
+
 ### Condition Types
 
 - `EQUAL`: Match exactly
@@ -136,7 +155,7 @@ it, while `NOT_EQUAL` and `NOT_ONE_OF` do.
 
 ```
 MockerKafkaConsumer (@KafkaListener on the fixtures' origin topics, concurrency 3)
-  └─ build Event { origin, message }
+  └─ build Event { origin, message, key, headers }
        │
 EventRouter.route("BASE_HANDLER", event)          # hardcodes handler name
        │
@@ -158,6 +177,7 @@ BaseEventHandler.handleEvent(event)
 - `envelopeField`: Where the inner message is, if enveloped
 - `conditions`: Matching rules for when to use this fixture
 - `response` / `responseFile`: Template for output message
+- `key` / `headers` / `copyHeaders`: Key and headers of the output message
 
 ### Condition
 
@@ -179,7 +199,7 @@ The project includes comprehensive tests covering:
 ## ⚠️ Known Issues / TODOs
 
 - **Timestamps only**: `GREATER_THAN_EQUAL_TO` can't compare numbers.
-- **Keys and headers are dropped** on the mocked response.
+- **Conditions can't match on the key or headers**, only on the message.
 - **Tests are shallow**: Condition evaluation inside `BaseEventHandler` is barely covered.
 
 ## 📝 Conventions

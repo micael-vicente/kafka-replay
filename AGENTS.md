@@ -38,7 +38,7 @@ Exactly one of these two `@ConditionalOnProperty` beans is active:
 
 ```
 MockerKafkaConsumer (@KafkaListener on the fixtures' origin topics, concurrency 3)
-  └─ build Event { origin, message }
+  └─ build Event { origin, message, key, headers }
        │
 EventRouter.route("BASE_HANDLER", event)          # hardcodes handler name
        │
@@ -100,6 +100,24 @@ own file named by `responseFile` (relative to the fixtures folder). Templates ar
 are logged and not rethrown, so Kafka doesn't redeliver. `FixtureTemplateValidator`
 compiles all templates at startup. Unknown fields in a fixture file fail startup.
 
+## Keys and headers
+
+`key` and `headers` set the key and headers of the response, and `copyHeaders` names request headers to pass through.
+Nothing is copied unless the fixture asks for it.
+
+```json
+{
+  "key": "{{key}}",
+  "copyHeaders": ["correlationId"],
+  "headers": { "in-reply-to": "{{headers.request-id}}", "mocked-by": "kafka-replay" }
+}
+```
+
+- `key` and header values are templates too, but are not JSON-escaped. `{{uuid "name"}}` matches the one in the body.
+- A missing `{{key}}` or header is an error, like any missing value. `{{#if key}}{{key}}{{/if}}` makes it optional.
+- A key that renders to nothing sends no key. A missing `copyHeaders` header is skipped.
+- A header set in `headers` replaces a copied one of the same name.
+
 ## Fixture JSON format (`resources/repo/fixtures/*.json`)
 
 ```json
@@ -122,7 +140,7 @@ compiles all templates at startup. Unknown fields in a fixture file fail startup
 ## Known issues / TODOs
 
 - **`GTEMatcher` only compares timestamps**, not numbers.
-- **Keys and headers are dropped** on the mocked response.
+- **Conditions can't match on the key or headers**, only on the message.
 - **Tests are shallow**: `BaseEventHandlerTest` covers little of the condition
   evaluation.
 

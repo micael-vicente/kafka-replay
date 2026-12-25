@@ -6,8 +6,7 @@ import pt.mocktail.kafkareplay.persistence.NoDBFixtureRepo;
 import pt.mocktail.kafkareplay.service.template.ResponseRenderer;
 import pt.mocktail.kafkareplay.service.json.condition.EqualsMatcher;
 import java.util.Set;
-import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
 import org.junit.jupiter.api.Test;
 import pt.mocktail.kafkareplay.persistence.FixtureRepository;
 import pt.mocktail.kafkareplay.service.json.BaseEventHandler;
@@ -67,7 +66,8 @@ class BaseEventHandlerTest {
 
         handler.handleEvent(Event.builder().origin("topic-d").message(message).build());
 
-        verify(mockerProducer).sendMessage(eq("destination-topic-d"), contains("\\\"field1\\\":\\\"7\\\""));
+        verify(mockerProducer).send(argThat(sent -> sent.destination().equals("destination-topic-d")
+            && sent.value().contains("\\\"field1\\\":\\\"7\\\"")));
     }
 
     @Test

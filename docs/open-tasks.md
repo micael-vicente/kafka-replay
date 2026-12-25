@@ -25,7 +25,7 @@
 - Consider adding a CI workflow to run tests on every PR.
 
 ## 6. Features
-- Keep message keys and headers on mocked responses.
+- Conditions on the request key and headers.
 - Verification API: did the service under test publish a given message?
 - Failure simulation: delays, duplicates, sequences of responses.
 - A transport-neutral message model, so Kafka is one adapter.
