@@ -66,6 +66,21 @@ To use the fixture hardcoded in `NoDBFixtureRepo` instead:
 ./gradlew bootRun --args="--mock.persistence.type=MEMORY"
 ```
 
+## 🔎 API
+
+The mock serves a read-only view of itself on `http://localhost:8080`:
+
+| Request | Result |
+|---|---|
+| `GET /fixtures` | the loaded fixtures |
+| `GET /journal` | received messages, newest first: what each fixture did (`MATCHED`, `NOT_MATCHED` or `FAILED`), why, and the response |
+| `GET /journal?topic=…&key=…&header=name:value&since=…` | the same, filtered; `since` is an instant such as `2026-01-31T10:15:00Z` |
+| `DELETE /journal` | clears the journal, so a test can start clean |
+
+The journal is kept in memory, limited to `mock.journal.size` messages (500 by default), and is lost on restart.
+The API has no authentication, so the server only listens on `127.0.0.1` (`server.address`).
+A response in the journal is what was handed to Kafka; a failure to publish it only shows in the logs.
+
 ## 📁 Fixture Files
 
 Fixtures are defined as JSON files that describe how messages should be matched and what responses should be generated.
@@ -89,6 +104,7 @@ Fixtures are defined as JSON files that describe how messages should be matched 
 
 ### Fixture Structure
 
+- **name** (optional): How the fixture appears in the journal; the file name by default
 - **origin**: The Kafka topic to listen on
 - **destination**: The Kafka topic to send the mock response to
 - **envelopeField** (optional): JSONPath of the field holding the actual message, for enveloped messages. Conditions

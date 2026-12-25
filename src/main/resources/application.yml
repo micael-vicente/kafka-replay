@@ -1,8 +1,14 @@
+server:
+  # the API has no authentication, so it only listens locally
+  address: 127.0.0.1
+
 spring:
   application:
     name: kafka-replay
 
 mock:
+  journal:
+    size: 500
   persistence:
     type: FILESYSTEM
     folder: "src/main/resources/repo/fixtures"

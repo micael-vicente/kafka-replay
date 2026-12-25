@@ -26,6 +26,8 @@ public class MockerKafkaConsumer {
 
         Event event = Event.builder()
             .origin(topic)
+            .partition(record.partition())
+            .offset(record.offset())
             .message(record.value())
             .key(record.key())
             .headers(Arrays.stream(record.headers().toArray())

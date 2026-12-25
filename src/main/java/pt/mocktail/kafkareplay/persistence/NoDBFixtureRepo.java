@@ -26,6 +26,7 @@ public class NoDBFixtureRepo implements FixtureRepository {
 
     private static Fixture getEventExampleFixture() {
         return Fixture.builder()
+            .name("memory-example")
             .origin("topic-d")
             .destination("destination-topic-d")
             .envelopeField("$.entityData")

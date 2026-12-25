@@ -10,4 +10,14 @@ public interface FixtureRepository {
      * @return every origin that has at least one fixture
      */
     Set<String> getOrigins();
+
+    /**
+     * @return every fixture, grouped by origin
+     */
+    default Collection<Fixture> getAll() {
+        return getOrigins().stream()
+            .sorted()
+            .flatMap(origin -> getAllByOrigin(origin).stream())
+            .toList();
+    }
 }

@@ -6,6 +6,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
+import pt.mocktail.kafkareplay.journal.FixtureResult;
+import pt.mocktail.kafkareplay.journal.Header;
+import pt.mocktail.kafkareplay.journal.JournalEntry;
+import pt.mocktail.kafkareplay.journal.MessageJournal;
 import pt.mocktail.kafkareplay.persistence.Condition;
 import pt.mocktail.kafkareplay.persistence.Fixture;
 import pt.mocktail.kafkareplay.persistence.FixtureRepository;
@@ -16,15 +20,15 @@ import pt.mocktail.kafkareplay.service.OutgoingMessage;
 import pt.mocktail.kafkareplay.service.MockerProducer;
 import pt.mocktail.kafkareplay.service.json.condition.MatcherStrategy;
 import pt.mocktail.kafkareplay.service.template.ResponseRenderer;
-import pt.mocktail.kafkareplay.service.template.TemplateException;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -34,6 +38,7 @@ public class BaseEventHandler implements EventHandler {
     private final FixtureRepository repo;
     private final ResponseRenderer renderer;
     private final MatcherStrategy conditionMatcher;
+    private final MessageJournal journal;
 
     @Override
     public String getQualifier() {
@@ -42,54 +47,63 @@ public class BaseEventHandler implements EventHandler {
 
     @Override
     public void handleEvent(Event event) {
-        Collection<Fixture> fixtures = repo.getAllByOrigin(event.getOrigin());
-        fixtures.forEach(f -> handleFixture(f, event));
+        Instant receivedAt = Instant.now();
+        List<FixtureResult> results = repo.getAllByOrigin(event.getOrigin()).stream()
+            .map(fixture -> handleFixture(fixture, event))
+            .toList();
+
+        journal.record(new JournalEntry(receivedAt, event.getOrigin(), event.getPartition(), event.getOffset(),
+            event.getKey(), Header.from(event.getHeaders()), event.getMessage(), results));
     }
 
-    private void handleFixture(Fixture fixture, Event event) {
-
-        String message;
+    private FixtureResult handleFixture(Fixture fixture, Event event) {
+        OutgoingMessage response;
         try {
-            message = getMessage(fixture, event);
+            String message = getMessage(fixture, event);
+
+            Optional<Condition> unmet = firstUnmetCondition(fixture, event.getMessage(), message);
+            if (unmet.isPresent()) {
+                String reason = describe(unmet.get(), event.getMessage(), message);
+                log.info("Fixture {} not matched: {}", fixture.getName(), reason);
+                return FixtureResult.notMatched(fixture.getName(), reason);
+            }
+            response = buildResponse(fixture, message, event);
+        } catch (RuntimeException e) {
+            // not rethrown: a redelivery would fail the same way and repeat the other fixtures' responses
+            log.error("Fixture {} failed: {}", fixture.getName(), e.getMessage());
+            return FixtureResult.failed(fixture.getName(), e.getMessage());
+        }
+
+        log.info("Fixture {} matched, responding to: {}", fixture.getName(), response.destination());
+        producer.send(response);
+        return FixtureResult.matched(fixture.getName(), new FixtureResult.Response(
+            response.destination(), response.key(), response.value(), Header.from(response.headers())));
+    }
+
+    /**
+     * Envelope conditions are checked first, against the message as received, then the others against the inner one.
+     */
+    private Optional<Condition> firstUnmetCondition(Fixture fixture, String envelope, String message) {
+        if (CollectionUtils.isEmpty(fixture.getConditions())) {
+            return Optional.empty();
+        }
+        return fixture.getConditions().stream()
+            .sorted(Comparator.comparing((Condition c) -> !Boolean.TRUE.equals(c.getOnEnvelope())))
+            .filter(c -> !conditionMatcher.meetsCondition(c, Boolean.TRUE.equals(c.getOnEnvelope()) ? envelope : message))
+            .findFirst();
+    }
+
+    private String describe(Condition condition, String envelope, String message) {
+        boolean onEnvelope = Boolean.TRUE.equals(condition.getOnEnvelope());
+        String actual;
+        try {
+            actual = "'" + JsonPath.parse(onEnvelope ? envelope : message).read(condition.getJsonPath()) + "'";
         } catch (PathNotFoundException e) {
-            log.info("Envelope field {} not found in message from origin: {}", fixture.getEnvelopeField(), fixture.getOrigin());
-            return;
+            actual = "missing";
         }
-        boolean proceed = true;
-
-        if (!CollectionUtils.isEmpty(fixture.getConditions())) {
-            Collection<Condition> envelopConditions = fixture.getConditions().stream()
-                .filter(c -> Boolean.TRUE.equals(c.getOnEnvelope()))
-                .collect(Collectors.toSet());
-
-            proceed = envelopConditions.stream()
-                .allMatch(condition -> conditionIsMet(condition, event.getMessage()));
-
-            if (!proceed) {
-                log.info("Envelop conditions not met for message from origin: {}", fixture.getOrigin());
-                return;
-            }
-
-            log.info("Envelop conditions met for message from origin: {}", fixture.getOrigin());
-            Collection<Condition> innerMessageConditions = fixture.getConditions().stream()
-                .filter(c -> !Boolean.TRUE.equals(c.getOnEnvelope()))
-                .collect(Collectors.toSet());
-
-            proceed = innerMessageConditions.stream()
-                .allMatch(condition -> conditionIsMet(condition, message));
-        }
-
-        if (proceed) {
-            log.info("Sub conditions met for message from origin: {}", fixture.getOrigin());
-            try {
-                producer.send(buildResponse(fixture, message, event));
-            } catch (TemplateException e) {
-                // not rethrown: a redelivery would fail the same way and repeat the other fixtures' responses
-                log.error("No response sent to: {}. {}", fixture.getDestination(), e.getMessage());
-            }
-        } else {
-            log.info("Sub conditions not met for message from origin: {}", fixture.getOrigin());
-        }
+        Object expected = condition.getValues() != null ? condition.getValues() : "'" + condition.getValue() + "'";
+        return "%s %s%s %s, but it was %s".formatted(
+            onEnvelope ? "envelope" : "message", condition.getJsonPath(), " expected " + condition.getType(), expected, actual);
     }
 
     private OutgoingMessage buildResponse(Fixture fixture, String message, Event event) {
@@ -115,10 +129,6 @@ public class BaseEventHandler implements EventHandler {
             headers.add(new MessageHeader(name, session.text(template).getBytes(StandardCharsets.UTF_8))));
 
         return new OutgoingMessage(fixture.getDestination(), key == null || key.isEmpty() ? null : key, value, headers);
-    }
-
-    private boolean conditionIsMet(Condition condition, String json) {
-        return conditionMatcher.meetsCondition(condition, json);
     }
 
     private String getMessage(Fixture fixture, Event event) {

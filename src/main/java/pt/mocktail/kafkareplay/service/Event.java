@@ -9,6 +9,8 @@ import java.util.List;
 @Data
 public class Event {
     private String origin;
+    private int partition;
+    private long offset;
     private String message;
     private String key;
     @Builder.Default

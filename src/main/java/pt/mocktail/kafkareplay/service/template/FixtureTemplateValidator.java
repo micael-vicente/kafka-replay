@@ -10,8 +10,7 @@ import pt.mocktail.kafkareplay.persistence.FixtureRepository;
 public class FixtureTemplateValidator {
 
     public FixtureTemplateValidator(FixtureRepository repository, ResponseRenderer renderer) {
-        repository.getOrigins().stream()
-            .flatMap(origin -> repository.getAllByOrigin(origin).stream())
+        repository.getAll()
             .forEach(fixture -> {
                 renderer.compile(fixture.getResponse());
                 if (fixture.getKey() != null) {

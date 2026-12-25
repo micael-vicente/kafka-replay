@@ -38,6 +38,9 @@ public class FileFixtureRepo implements FixtureRepository {
                 String fileContent = Files.readString(path);
                 Fixture fixture = mapper.readValue(fileContent, Fixture.class);
                 validate(fixture, path);
+                if (fixture.getName() == null) {
+                    fixture.setName(path.getFileName().toString());
+                }
                 if (fixture.getResponseFile() != null) {
                     fixture.setResponse(Files.readString(Paths.get(folder).resolve(fixture.getResponseFile())));
                 }

@@ -13,6 +13,10 @@ import java.util.Map;
 @AllArgsConstructor
 @NoArgsConstructor
 public class Fixture {
+    /**
+     * How the fixture is identified in the journal. Defaults to its file name.
+     */
+    private String name;
     private String origin;
     private String destination;
     /**

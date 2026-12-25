@@ -26,7 +26,9 @@
 
 ## 6. Features
 - Conditions on the request key and headers.
-- Verification API: did the service under test publish a given message?
+- A page on top of the journal API.
+- Verification: record messages the service under test publishes on topics without fixtures.
+- On restart, ignore requests that arrived while the mock was down.
 - Failure simulation: delays, duplicates, sequences of responses.
 - A transport-neutral message model, so Kafka is one adapter.
 - Docker image for the mock.
