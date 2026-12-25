@@ -31,23 +31,12 @@ public class NoDBFixtureRepo implements FixtureRepository {
             .envelopeField("$.entityData")
             .response("""
                 {
-                "eventId": "{eventId}",
+                "eventId": "{{uuid}}",
                 "eventDate": "2023-11-30T18:09:30.194Z",
                 "eventType": "UPDATED",
                 "entityName": "entity",
-                "entityData": "{\\"field1\\":\\"{field1}\\",\\"field2\\":null,\\"transactionTimestamp\\":\\"2024-08-07T17:57:00.148\\",\\"payment\\":{\\"paymentMethod\\":\\"VISA\\"}}"
+                "entityData": "{{#jsonString}}{"field1":"{{message.id}}","field2":null,"transactionTimestamp":"2024-08-07T17:57:00.148","payment":{"paymentMethod":"VISA"}}{{/jsonString}}"
                 }""")
-            .mappings(List.of(
-                FixtureMapping.builder()
-                    .tag("eventId")
-                    .type(MappingType.UUID)
-                    .build(),
-                FixtureMapping.builder()
-                    .tag("field1")
-                    .type(MappingType.JSON_PATH)
-                    .replacement("$.id")
-                    .build()
-            ))
             .conditions(List.of(
                 Condition.builder().type(ConditionType.EQUAL).onEnvelope(true).jsonPath("$.eventType").value("REQUEST_UPDATE").build()
             ))

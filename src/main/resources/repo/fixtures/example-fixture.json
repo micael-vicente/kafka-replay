@@ -1,13 +1,6 @@
 {
   "origin": "greeting.requests",
   "destination": "greeting.responses",
-  "mappings": [
-    {
-      "type": "CONSTANT",
-      "tag": "greeting",
-      "replacement": "Hello world!"
-    }
-  ],
   "conditions": [
     {
       "type": "EQUAL",
@@ -15,5 +8,5 @@
       "value": "greet"
     }
   ],
-  "response": "{\"greeting\": \"{greeting}\"}"
+  "response": "{\"greeting\": \"Hello world!\"}"
 }

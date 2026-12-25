@@ -2,7 +2,6 @@
 
 ## 1. Testing
 - **Condition matchers** – add table‑driven tests for each matcher (`Equals`, `NotEquals`, `OneOf`, `NotOneOf`, `GTE`).
-- **Mapping strategies** – add tests that assert the exact output of each mapper, especially `ForEachMapper` (repeated blocks, index substitution).
 - Verify edge cases (empty values, wrong types, missing fields, etc.).
 
 ## 2. Additional Matchers
@@ -24,3 +23,10 @@
 - Ensure the `docs/open-tasks.md` file itself is kept up‑to‑date as tasks are added or completed.
 - Review code for any remaining inconsistent injection patterns.
 - Consider adding a CI workflow to run tests on every PR.
+
+## 6. Features
+- Keep message keys and headers on mocked responses.
+- Verification API: did the service under test publish a given message?
+- Failure simulation: delays, duplicates, sequences of responses.
+- A transport-neutral message model, so Kafka is one adapter.
+- Docker image for the mock.

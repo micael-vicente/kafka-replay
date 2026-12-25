@@ -76,13 +76,6 @@ Fixtures are defined as JSON files that describe how messages should be matched 
 {
   "origin": "greeting.requests",
   "destination": "greeting.responses",
-  "mappings": [
-    {
-      "type": "CONSTANT",
-      "tag": "greeting",
-      "replacement": "Hello world!"
-    }
-  ],
   "conditions": [
     {
       "type": "EQUAL",
@@ -90,7 +83,7 @@ Fixtures are defined as JSON files that describe how messages should be matched 
       "value": "greet"
     }
   ],
-  "response": "{\"greeting\": \"{greeting}\"}"
+  "response": "{\"greeting\": \"Hello world!\"}"
 }
 ```
 
@@ -100,18 +93,33 @@ Fixtures are defined as JSON files that describe how messages should be matched 
 - **destination**: The Kafka topic to send the mock response to
 - **envelopeField** (optional): JSONPath of the field holding the actual message, for enveloped messages. Conditions
   with `onEnvelope: true` are checked against the whole message; everything else against the inner one
-- **mappings**: How to map values from the input message to the output response
 - **conditions**: When to apply this fixture (matching rules)
-- **response**: Template for the response message with placeholders
+- **response** or **responseFile**: Template of the response message (exactly one of the two)
 
-### Mapping Types
+### Response Templates
 
-- `CONSTANT`: Replace placeholder with a literal value
-- `JSON_PATH`: Extract a value from the input message using JSONPath. Strings are escaped to fit where the placeholder
-  sits (including JSON held in a string); objects, arrays, numbers, booleans and null are written as JSON
-- `UUID`: Generate a random UUID
-- `CURR_TIMESTAMP`: Insert current timestamp
-- `FOR_EACH`: Repeat a block for each element in an array
+A response is a [Handlebars](https://github.com/jknack/handlebars.java) template, written inline in `response` or in its
+own file named by `responseFile` (relative to the fixtures folder). Templates are checked at startup.
+
+| Expression | Result |
+|---|---|
+| `{{message.id}}` | a value from the message (without its envelope), escaped for a JSON string |
+| `{{envelope.eventType}}` | a value from the message as received |
+| `{{json message.items}}` | any value written as JSON: object, array, number, boolean or null |
+| `{{#jsonString}}…{{/jsonString}}` | the block, escaped so that JSON can be held inside a string |
+| `{{uuid}}` / `{{uuid "order"}}` | a random UUID; a name gives the same one throughout a response |
+| `{{now}}` | the current time (ISO-8601) |
+| `{{#each message.items}}…{{/each}}` | repeats the block; `{{#unless @last}},{{/unless}}` adds separators |
+
+```handlebars
+{
+  "greeting": "Hello {{message.name}}",
+  "entityData": "{{#jsonString}}{"name": "{{message.name}}"}{{/jsonString}}"
+}
+```
+
+- A missing or `null` value in `{{…}}` is an error: it is logged and no response is sent. `{{json …}}` writes `null` for both.
+- Leave a space between a closing `}}` and a JSON `}`: `{"n": {{json message.n}} }`.
 
 ### Condition Types
 
@@ -138,7 +146,7 @@ BaseEventHandler.handleEvent(event)
        a. message = unwrap envelope if the fixture declares envelopeField
        b. envelope conditions must ALL match (Condition::isOnEnvelope) or skip
        c. inner conditions must ALL match, else skip (no response)
-       d. apply mappings to response template -> producer.sendMessage(destination, response)
+       d. render the response template -> producer.sendMessage(destination, response)
 ```
 
 ## 📚 Domain Model
@@ -148,9 +156,8 @@ BaseEventHandler.handleEvent(event)
 - `origin`: Source topic
 - `destination`: Destination topic
 - `envelopeField`: Where the inner message is, if enveloped
-- `mappings`: How to transform the input message
 - `conditions`: Matching rules for when to use this fixture
-- `response`: Template for output message
+- `response` / `responseFile`: Template for output message
 
 ### Condition
 
@@ -160,38 +167,28 @@ BaseEventHandler.handleEvent(event)
 - `values`: Set of values to match against (for ONE_OF, NOT_ONE_OF)
 - `onEnvelope`: Whether to check the envelope or inner message
 
-### FixtureMapping
-
-- `type`: Mapping type (CONSTANT, JSON_PATH, etc.)
-- `tag`: Placeholder name in response template
-- `replacement`: Value to replace placeholder with
-- `innerBlock`: Block to repeat for FOR_EACH mappings
-- `innerMappings`: Mappings to apply inside the inner block
-
 ## 🧪 Testing
 
 The project includes comprehensive tests covering:
 
 - Base event handling
-- Mapping strategies (constant, JSON path, UUID, timestamp, foreach)
+- Response templates (escaping, helpers, loops, errors)
 - Condition matching (equals, not equals, one of, not one of, greater than equal)
 - An end-to-end run of the example fixture against an embedded Kafka broker (no Docker needed)
 
 ## ⚠️ Known Issues / TODOs
 
 - **Timestamps only**: `GREATER_THAN_EQUAL_TO` can't compare numbers.
-- **Escaping gaps**: `CONSTANT` replacements are inserted as written, and a `FOR_EACH` block placed inside a string
-  is not escaped for that outer string.
 - **Keys and headers are dropped** on the mocked response.
-- **Tests are shallow**: The riskiest code (mapping + condition evaluation) is the least covered.
+- **Tests are shallow**: Condition evaluation inside `BaseEventHandler` is barely covered.
 
 ## 📝 Conventions
 
 - Package: `pt.mocktail.kafkareplay`
 - Inject dependencies via constructors; classes are `@RequiredArgsConstructor`
 - String-based Kafka (String key/value, StringDeserializer/Serializer)
-- Keep new matchers/mappers as small `@Component`s implementing the interfaces and registered through the existing
-  `*Strategy` registries — don't bypass them
+- Keep new matchers as small `@Component`s registered through `MatcherStrategy`; add template features as helpers in
+  `ResponseRenderer`
 
 ## 📝 License
 

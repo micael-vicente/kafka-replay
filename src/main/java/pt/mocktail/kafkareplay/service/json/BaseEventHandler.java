@@ -8,16 +8,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import pt.mocktail.kafkareplay.persistence.Condition;
 import pt.mocktail.kafkareplay.persistence.Fixture;
-import pt.mocktail.kafkareplay.persistence.FixtureMapping;
 import pt.mocktail.kafkareplay.persistence.FixtureRepository;
 import pt.mocktail.kafkareplay.service.Event;
 import pt.mocktail.kafkareplay.service.EventHandler;
 import pt.mocktail.kafkareplay.service.MockerProducer;
 import pt.mocktail.kafkareplay.service.json.condition.MatcherStrategy;
-import pt.mocktail.kafkareplay.service.json.mapping.MappingStrategy;
+import pt.mocktail.kafkareplay.service.template.ResponseRenderer;
+import pt.mocktail.kafkareplay.service.template.TemplateException;
 
 import java.util.Collection;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -26,7 +25,7 @@ import java.util.stream.Collectors;
 public class BaseEventHandler implements EventHandler {
     private final MockerProducer producer;
     private final FixtureRepository repo;
-    private final MappingStrategy jsonMapper;
+    private final ResponseRenderer renderer;
     private final MatcherStrategy conditionMatcher;
 
     @Override
@@ -75,8 +74,13 @@ public class BaseEventHandler implements EventHandler {
 
         if (proceed) {
             log.info("Sub conditions met for message from origin: {}", fixture.getOrigin());
-            String response = applyMappings(message, fixture.getResponse(), fixture.getMappings());
-            producer.sendMessage(fixture.getDestination(), response);
+            try {
+                String response = renderer.render(fixture.getResponse(), message, event.getMessage());
+                producer.sendMessage(fixture.getDestination(), response);
+            } catch (TemplateException e) {
+                // not rethrown: a redelivery would fail the same way and repeat the other fixtures' responses
+                log.error("No response sent to: {}. {}", fixture.getDestination(), e.getMessage());
+            }
         } else {
             log.info("Sub conditions not met for message from origin: {}", fixture.getOrigin());
         }
@@ -84,22 +88,6 @@ public class BaseEventHandler implements EventHandler {
 
     private boolean conditionIsMet(Condition condition, String json) {
         return conditionMatcher.meetsCondition(condition, json);
-    }
-
-    private String applyMappings(String originMessage, String responseTemplate, Collection<FixtureMapping> mappings) {
-        AtomicReference<String> result = new AtomicReference<>(responseTemplate);
-        if (mappings == null) {
-            return responseTemplate;
-        }
-        mappings.forEach(
-            mapping -> result.set(applyMapping(originMessage, result.get(), mapping))
-        );
-
-        return result.get();
-    }
-
-    private String applyMapping(String originMessage, String responseTemplate, FixtureMapping mapping) {
-        return jsonMapper.applyMapping(originMessage, responseTemplate, mapping);
     }
 
     private String getMessage(Fixture fixture, Event event) {

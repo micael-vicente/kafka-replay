@@ -1,0 +1,12 @@
+{
+  "origin": "greeting.requests",
+  "destination": "greeting.responses",
+  "conditions": [
+    {
+      "type": "EQUAL",
+      "jsonPath": "$.request",
+      "value": "greet-by-name"
+    }
+  ],
+  "responseFile": "greet-by-name.hbs"
+}

@@ -48,7 +48,7 @@ BaseEventHandler.handleEvent(event)
        a. message = unwrap envelope if the fixture declares envelopeField
        b. envelope conditions must ALL match (Condition::isOnEnvelope) or skip
        c. inner conditions must ALL match, else skip (no response)
-       d. apply mappings to response template -> producer.sendMessage(destination, response)
+       d. render the response template -> producer.sendMessage(destination, response)
 ```
 
 `EventRouter` keys handlers by `EventHandler.getQualifier()`. The consumer always
@@ -56,11 +56,9 @@ routes to `"BASE_HANDLER"`.
 
 ## Domain model (`persistence/`)
 
-- `Fixture` — one `origin` → `destination`, optional `envelopeField`, `conditions`, `mappings`, `response` template.
+- `Fixture` — one `origin` → `destination`, optional `envelopeField`, `conditions`, `response` template or `responseFile`.
 - `Condition { type, jsonPath, value, values, onEnvelope }`.
-- `FixtureMapping { type, tag, replacement, innerBlock, innerMappings }`.
 - `ConditionType`: `ONE_OF, NOT_EQUAL, EQUAL, NOT_ONE_OF, GREATER_THAN_EQUAL_TO`.
-- `MappingType`: `CONSTANT, JSON_PATH, UUID, FOR_EACH, CURR_TIMESTAMP`.
 
 ## Condition matchers (`service/json/condition/`)
 
@@ -73,24 +71,34 @@ Matchers present: `Equals`, `NotEquals`, `OneOf`, `NotOneOf`, `GTE` (ISO-8601 ti
 `getAttribute` returns `null` for a missing field; matchers must handle it rather than throw.
 Planned (not implemented): `GT, LT, LTE`.
 
-## Mappers (`service/json/mapping/`)
+## Response templates (`service/template/`)
 
-`MappingStrategy` builds an `EnumMap<MappingType, JsonMapper>` from a
-`Set<JsonMapper>` (constructor-injected). All implement `JsonMapper`
-(extends `Mapper`), which has `mappingType()` +
-`applyMapping(String originMessage, String responseTemplate, FixtureMapping)`.
+A response is a [Handlebars](https://github.com/jknack/handlebars.java) template, written inline in `response` or in its
+own file named by `responseFile` (relative to the fixtures folder). Templates are checked at startup.
 
-Each mapper replaces the placeholder `{<tag>}` in `responseTemplate`:
+| Expression | Result |
+|---|---|
+| `{{message.id}}` | a value from the message (without its envelope), escaped for a JSON string |
+| `{{envelope.eventType}}` | a value from the message as received |
+| `{{json message.items}}` | any value written as JSON: object, array, number, boolean or null |
+| `{{#jsonString}}…{{/jsonString}}` | the block, escaped so that JSON can be held inside a string |
+| `{{uuid}}` / `{{uuid "order"}}` | a random UUID; a name gives the same one throughout a response |
+| `{{now}}` | the current time (ISO-8601) |
+| `{{#each message.items}}…{{/each}}` | repeats the block; `{{#unless @last}},{{/unless}}` adds separators |
 
-- `CONSTANT` → literal `replacement`
-- `JSON_PATH` → value read from `originMessage` via `replacement` as a JsonPath;
-  strings are escaped according to how many JSON strings enclose the placeholder,
-  other values are written as JSON
-- `UUID` → `UUID.randomUUID()`
-- `CURR_TIMESTAMP` → `Instant.now()`
-- `FOR_EACH` → repeats an `innerBlock` once per element of an array in
-  `originMessage` (count via `replacement + ".length()"`), applying
-  `innerMappings` with index substituted as `[i]`
+```handlebars
+{
+  "greeting": "Hello {{message.name}}",
+  "entityData": "{{#jsonString}}{"name": "{{message.name}}"}{{/jsonString}}"
+}
+```
+
+- A missing or `null` value in `{{…}}` is an error: it is logged and no response is sent. `{{json …}}` writes `null` for both.
+- Leave a space between a closing `}}` and a JSON `}`: `{"n": {{json message.n}} }`.
+
+`ResponseRenderer` owns the Handlebars setup (JSON escaping, helpers). Render errors
+are logged and not rethrown, so Kafka doesn't redeliver. `FixtureTemplateValidator`
+compiles all templates at startup. Unknown fields in a fixture file fail startup.
 
 ## Fixture JSON format (`resources/repo/fixtures/*.json`)
 
@@ -98,9 +106,14 @@ Each mapper replaces the placeholder `{<tag>}` in `responseTemplate`:
 {
   "origin": "greeting.requests",
   "destination": "greeting.responses",
-  "mappings": [ { "type": "CONSTANT", "tag": "greeting", "replacement": "Hello world!" } ],
-  "conditions": [ { "type": "EQUAL", "jsonPath": "$.request", "value": "greet" } ],
-  "response": "{\"greeting\": \"{greeting}\"}"
+  "conditions": [
+    {
+      "type": "EQUAL",
+      "jsonPath": "$.request",
+      "value": "greet"
+    }
+  ],
+  "response": "{\"greeting\": \"Hello world!\"}"
 }
 ```
 
@@ -109,17 +122,14 @@ Each mapper replaces the placeholder `{<tag>}` in `responseTemplate`:
 ## Known issues / TODOs
 
 - **`GTEMatcher` only compares timestamps**, not numbers.
-- **Escaping gaps**: `CONSTANT` replacements are inserted as written, and a `FOR_EACH` block placed inside a string
-  is not escaped for that outer string.
 - **Keys and headers are dropped** on the mocked response.
-- **Tests are shallow**: `BaseEventHandlerTest` mocks every collaborator (asserts
-  "no interactions" only). Mapper tests mostly assert non-empty output. The
-  riskiest code (mapping + condition evaluation) is the least covered.
+- **Tests are shallow**: `BaseEventHandlerTest` covers little of the condition
+  evaluation.
 
 ## Conventions
 
 - Package: `pt.mocktail.kafkareplay`.
 - Inject dependencies via constructors; classes are `@RequiredArgsConstructor`.
 - String-based Kafka (String key/value, StringDeserializer/Serializer).
-- Keep new matchers/mappers as small `@Component`s implementing the interfaces and
-  registered through the existing `*Strategy` registries — don't bypass them.
+- Keep new matchers as small `@Component`s registered through `MatcherStrategy`,
+  and add template features as helpers in `ResponseRenderer` — don't bypass them.

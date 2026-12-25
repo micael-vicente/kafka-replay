@@ -45,6 +45,14 @@ class EndToEndTest {
 
             var response = KafkaTestUtils.getSingleRecord(consumer, "greeting.responses");
             Assertions.assertEquals("{\"greeting\": \"Hello world!\"}", response.value());
+
+            // a template kept in its own file, using values from the message
+            kafkaTemplate.send("greeting.requests", "{\"request\": \"greet-by-name\", \"name\": \"Ana \\\"AJ\\\"\"}");
+
+            var byName = KafkaTestUtils.getSingleRecord(consumer, "greeting.responses");
+            Assertions.assertEquals(
+                "{\"greeting\": \"Hello Ana \\\"AJ\\\"\", \"entityData\": \"{\\\"name\\\":\\\"Ana \\\\\\\"AJ\\\\\\\"\\\"}\"}",
+                byName.value());
         }
     }
 }
